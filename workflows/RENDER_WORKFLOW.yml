@@ -1,0 +1,106 @@
+# GitHub Actions: render a long cartoon video in parallel chunks, then mix audio and encode the MP4.
+# Put this file in your repo as .github/workflows/render.yml, then: Actions tab -> "Render video" -> Run workflow.
+name: Render video
+
+on:
+  workflow_dispatch:
+    inputs:
+      title:
+        description: "Output file name"
+        default: "video"
+      test_frames:
+        description: "Test render: only the first N frames (0 = full video)"
+        default: "0"
+      chunk_frames:
+        description: "Frames per parallel job"
+        default: "240"
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.p.outputs.matrix }}
+      total: ${{ steps.p.outputs.total }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: p
+        env:
+          TEST: ${{ inputs.test_frames }}
+          CHUNK: ${{ inputs.chunk_frames }}
+        run: |
+          TOTAL=$(node -e "import('./web/story.js').then(m=>console.log(m.TOTAL))")
+          if [ "$TEST" -gt 0 ] && [ "$TEST" -lt "$TOTAL" ]; then TOTAL=$TEST; fi
+          MATRIX=$(python3 -c "
+          import json
+          t, c = $TOTAL, $CHUNK
+          while len(range(0, t, c)) > 256: c += 30
+          print(json.dumps([{'i': i, 'a': a, 'b': min(a + c, t) - 1} for i, a in enumerate(range(0, t, c))]))
+          ")
+          echo "total=$TOTAL" >> "$GITHUB_OUTPUT"
+          echo "matrix=$MATRIX" >> "$GITHUB_OUTPUT"
+          echo "frames: $TOTAL"; echo "$MATRIX"
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix:
+        chunk: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Chromium
+        run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - name: Render frames ${{ matrix.chunk.a }}-${{ matrix.chunk.b }}
+        env:
+          RES: 1280x720
+          RESUME: "1"
+        run: node render.mjs frames "${{ matrix.chunk.a }}-${{ matrix.chunk.b }}"
+      - name: Encode segment
+        run: |
+          N=$(printf '%03d' ${{ matrix.chunk.i }})
+          ffmpeg -v error -y -framerate 30 -start_number ${{ matrix.chunk.a }} -i frames/f%04d.jpg \
+            -c:v libx264 -preset medium -crf 17 -bf 0 -g 30 -pix_fmt yuv420p "seg_$N.mp4"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: seg-${{ matrix.chunk.i }}
+          path: seg_*.mp4
+          retention-days: 1
+
+  assemble:
+    needs: [plan, render]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: seg-*
+          merge-multiple: true
+      - name: Music + SFX, level lock against the voice
+        run: |
+          pip install numpy
+          python3 audio.py
+          python3 mix.py voice.mp3 music.wav sfx.wav
+      - name: Join segments, encode, QA
+        env:
+          TITLE: ${{ inputs.title }}
+          TOTAL: ${{ needs.plan.outputs.total }}
+        run: |
+          ls seg_*.mp4 | sort | sed "s/^/file '/;s/\$/'/" > segments.txt
+          bash finish.sh "$TITLE"
+          GOT=$(ffprobe -v error -select_streams v:0 -count_packets -show_entries stream=nb_read_packets -of csv=p=0 out/*.mp4)
+          echo "video frames: $GOT (expected $TOTAL)"
+          [ "$GOT" = "$TOTAL" ] || { echo "::warning::frame count mismatch"; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-video
+          path: out/
+          retention-days: 7
