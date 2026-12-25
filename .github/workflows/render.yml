@@ -103,6 +103,8 @@ jobs:
           node-version: 22
       - name: Install Chromium
         run: npm install --no-save playwright && npx playwright install --with-deps chromium
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg && ffmpeg -version | head -1
       - name: Render frames ${{ matrix.chunk.a }}-${{ matrix.chunk.b }}
         env:
           RES: 1280x720
@@ -150,6 +152,8 @@ jobs:
         with:
           pattern: seg-*
           merge-multiple: true
+      - name: Install ffmpeg
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg && ffmpeg -version | head -1
       - name: Music + SFX, level lock against the voice
         run: |
           pip install numpy
