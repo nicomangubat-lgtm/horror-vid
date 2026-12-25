@@ -23,6 +23,28 @@ jobs:
       total: ${{ steps.p.outputs.total }}
     steps:
       - uses: actions/checkout@v4
+      - name: Locate project files
+        run: |
+          # Locate the project even if the upload landed in a subfolder or was flattened, then normalise to the repo root.
+          if [ ! -f web/story.js ]; then
+            S=$(find . -type f -name story.js -not -path './node_modules/*' -not -path './.git/*' | head -1)
+            if [ -z "$S" ]; then
+              echo "::error::story.js was not found anywhere in the repo. The 'web' folder was not uploaded. Re-upload it (see README_RENDER.md, step 2)."
+              ls -R . | grep -v '^./.git' | head -40; exit 1
+            fi
+            D=$(dirname "$S")
+            if [ "$(basename "$D")" = web ]; then P=$(dirname "$D"); else P="$D"; fi
+            if [ "$P" != "." ]; then echo "project found in $P, copying up to the repo root"; cp -a "$P"/. .; fi
+            if [ ! -f web/story.js ] && [ -f story.js ]; then
+              echo "flat upload detected, rebuilding the web/ folder"
+              mkdir -p web/lib
+              for f in index.html main.js motion.js paint.js paint2.js hotel.js roman.js story.js toon.js toonbase.js; do [ -f "$f" ] && mv "$f" "web/$f"; done
+            fi
+            [ -f three.module.js ] && mv three.module.js web/lib/three.module.js
+            [ -f web/story.js ] || { echo "::error::could not repair the layout"; ls -R . | head -40; exit 1; }
+          fi
+          for f in render.mjs mix.py finish.sh audio.py voice.mp3 web/main.js web/hotel.js web/lib/three.module.js; do [ -f "$f" ] || { echo "::error::missing $f. Upload it to the repo root (web files go in web/, three.module.js in web/lib/)."; exit 1; }; done
+          echo "layout ok"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -54,6 +76,28 @@ jobs:
         chunk: ${{ fromJson(needs.plan.outputs.matrix) }}
     steps:
       - uses: actions/checkout@v4
+      - name: Locate project files
+        run: |
+          # Locate the project even if the upload landed in a subfolder or was flattened, then normalise to the repo root.
+          if [ ! -f web/story.js ]; then
+            S=$(find . -type f -name story.js -not -path './node_modules/*' -not -path './.git/*' | head -1)
+            if [ -z "$S" ]; then
+              echo "::error::story.js was not found anywhere in the repo. The 'web' folder was not uploaded. Re-upload it (see README_RENDER.md, step 2)."
+              ls -R . | grep -v '^./.git' | head -40; exit 1
+            fi
+            D=$(dirname "$S")
+            if [ "$(basename "$D")" = web ]; then P=$(dirname "$D"); else P="$D"; fi
+            if [ "$P" != "." ]; then echo "project found in $P, copying up to the repo root"; cp -a "$P"/. .; fi
+            if [ ! -f web/story.js ] && [ -f story.js ]; then
+              echo "flat upload detected, rebuilding the web/ folder"
+              mkdir -p web/lib
+              for f in index.html main.js motion.js paint.js paint2.js hotel.js roman.js story.js toon.js toonbase.js; do [ -f "$f" ] && mv "$f" "web/$f"; done
+            fi
+            [ -f three.module.js ] && mv three.module.js web/lib/three.module.js
+            [ -f web/story.js ] || { echo "::error::could not repair the layout"; ls -R . | head -40; exit 1; }
+          fi
+          for f in render.mjs mix.py finish.sh audio.py voice.mp3 web/main.js web/hotel.js web/lib/three.module.js; do [ -f "$f" ] || { echo "::error::missing $f. Upload it to the repo root (web files go in web/, three.module.js in web/lib/)."; exit 1; }; done
+          echo "layout ok"
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -80,6 +124,28 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Locate project files
+        run: |
+          # Locate the project even if the upload landed in a subfolder or was flattened, then normalise to the repo root.
+          if [ ! -f web/story.js ]; then
+            S=$(find . -type f -name story.js -not -path './node_modules/*' -not -path './.git/*' | head -1)
+            if [ -z "$S" ]; then
+              echo "::error::story.js was not found anywhere in the repo. The 'web' folder was not uploaded. Re-upload it (see README_RENDER.md, step 2)."
+              ls -R . | grep -v '^./.git' | head -40; exit 1
+            fi
+            D=$(dirname "$S")
+            if [ "$(basename "$D")" = web ]; then P=$(dirname "$D"); else P="$D"; fi
+            if [ "$P" != "." ]; then echo "project found in $P, copying up to the repo root"; cp -a "$P"/. .; fi
+            if [ ! -f web/story.js ] && [ -f story.js ]; then
+              echo "flat upload detected, rebuilding the web/ folder"
+              mkdir -p web/lib
+              for f in index.html main.js motion.js paint.js paint2.js hotel.js roman.js story.js toon.js toonbase.js; do [ -f "$f" ] && mv "$f" "web/$f"; done
+            fi
+            [ -f three.module.js ] && mv three.module.js web/lib/three.module.js
+            [ -f web/story.js ] || { echo "::error::could not repair the layout"; ls -R . | head -40; exit 1; }
+          fi
+          for f in render.mjs mix.py finish.sh audio.py voice.mp3 web/main.js web/hotel.js web/lib/three.module.js; do [ -f "$f" ] || { echo "::error::missing $f. Upload it to the repo root (web files go in web/, three.module.js in web/lib/)."; exit 1; }; done
+          echo "layout ok"
       - uses: actions/download-artifact@v4
         with:
           pattern: seg-*
